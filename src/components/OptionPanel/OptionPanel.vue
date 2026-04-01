@@ -1,5 +1,31 @@
 <template>
   <div class="option-panel">
+    <!-- 全局按钮主题配置 -->
+    <div class="panel-section" v-if="node.type === 'video'">
+      <h4>全局按钮主题</h4>
+      <el-form label-width="80px" size="small">
+        <el-form-item label="默认预设">
+          <el-select
+            v-model="buttonTheme.defaultPreset"
+            placeholder="选择预设样式"
+            @change="onThemeChange"
+          >
+            <el-option
+              v-for="preset in PRESET_OPTIONS"
+              :key="preset.value"
+              :label="preset.label"
+              :value="preset.value"
+            >
+              <div class="preset-option">
+                <span class="preset-preview" :style="getPresetPreviewStyle(preset.value)"></span>
+                <span>{{ preset.label }}</span>
+              </div>
+            </el-option>
+          </el-select>
+        </el-form-item>
+      </el-form>
+    </div>
+
     <!-- 节点基本信息 -->
     <div class="panel-section">
       <h4>节点信息</h4>
@@ -131,7 +157,104 @@
                 />
               </el-select>
             </el-form-item>
+
+            <!-- 样式配置 -->
+            <el-form-item label="样式">
+              <el-radio-group
+                v-model="opt.styleMode"
+                size="small"
+                @change="markDirty"
+              >
+                <el-radio-button value="inherit">继承</el-radio-button>
+                <el-radio-button value="preset">预设</el-radio-button>
+                <el-radio-button value="custom">自定义</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+
+            <!-- 预设选择（当 styleMode = preset 时） -->
+            <el-form-item label="选择预设" v-if="opt.styleMode === 'preset'">
+              <el-select
+                v-model="opt.stylePreset"
+                placeholder="选择预设样式"
+                @change="markDirty"
+              >
+                <el-option
+                  v-for="preset in PRESET_OPTIONS"
+                  :key="preset.value"
+                  :label="preset.label"
+                  :value="preset.value"
+                >
+                  <div class="preset-option">
+                    <span class="preset-preview" :style="getPresetPreviewStyle(preset.value)"></span>
+                    <span>{{ preset.label }}</span>
+                  </div>
+                </el-option>
+              </el-select>
+            </el-form-item>
+
+            <!-- 自定义样式编辑（当 styleMode = custom 时） -->
+            <template v-if="opt.styleMode === 'custom'">
+              <el-form-item label="背景色">
+                <el-color-picker
+                  v-model="opt.customStyle.backgroundColor"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="文字色">
+                <el-color-picker
+                  v-model="opt.customStyle.color"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="字号">
+                <el-input
+                  v-model="opt.customStyle.fontSize"
+                  placeholder="如: 14px"
+                  size="small"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="圆角">
+                <el-input
+                  v-model="opt.customStyle.borderRadius"
+                  placeholder="如: 8px"
+                  size="small"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="边框色">
+                <el-color-picker
+                  v-model="opt.customStyle.borderColor"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="边框宽">
+                <el-input
+                  v-model="opt.customStyle.borderWidth"
+                  placeholder="如: 2px"
+                  size="small"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="阴影">
+                <el-input
+                  v-model="opt.customStyle.boxShadow"
+                  placeholder="如: 0 2px 8px rgba(0,0,0,0.2)"
+                  size="small"
+                  @change="markDirty"
+                />
+              </el-form-item>
+            </template>
           </el-form>
+        </div>
+
+        <!-- 按钮位置编辑器 -->
+        <div class="position-editor-wrapper" v-if="node.video_id && node.options?.length">
+          <OptionPositionEditor
+            :options="node.options"
+            :video-id="node.video_id"
+            @update:options="updateOptions"
+          />
         </div>
 
         <div class="empty-tip" v-if="!node.options?.length">
@@ -158,6 +281,8 @@
 import { computed } from 'vue'
 import { Plus, Delete, VideoPlay } from '@element-plus/icons-vue'
 import { useProjectStore } from '@/stores/project'
+import { PRESET_OPTIONS, BUTTON_PRESETS } from '@/constants/buttonPresets'
+import OptionPositionEditor from './OptionPositionEditor.vue'
 
 const props = defineProps({
   node: Object
@@ -166,6 +291,9 @@ const props = defineProps({
 const projectStore = useProjectStore()
 
 const videos = computed(() => projectStore.assets.videos || [])
+
+// 全局按钮主题
+const buttonTheme = computed(() => projectStore.buttonTheme || { defaultPreset: 'default' })
 
 // 可作为目标的节点列表
 const targetNodes = computed(() => {
@@ -176,6 +304,28 @@ const targetNodes = computed(() => {
 const isEntryNode = computed(() => {
   return projectStore.entryNode === props.node.id
 })
+
+// 获取预设预览样式（用于下拉选项中的小预览）
+function getPresetPreviewStyle(presetKey) {
+  const preset = BUTTON_PRESETS[presetKey]
+  if (!preset) return {}
+  return {
+    backgroundColor: preset.backgroundColor,
+    border: preset.borderWidth && preset.borderColor
+      ? `${preset.borderWidth} solid ${preset.borderColor}`
+      : 'none',
+    borderRadius: '4px',
+    width: '20px',
+    height: '12px',
+    display: 'inline-block',
+    marginRight: '8px'
+  }
+}
+
+// 全局主题变更
+function onThemeChange() {
+  projectStore.setButtonTheme(buttonTheme.value)
+}
 
 // 获取视频时长
 function getVideoDuration(videoId) {
@@ -212,7 +362,20 @@ function addOption() {
   props.node.options.push({
     id: `opt_${Date.now()}`,
     text: '新选项',
-    target_node: null
+    target_node: null,
+    position: { x: 50, y: 80 },
+    // 样式配置：默认继承全局
+    styleMode: 'inherit',
+    stylePreset: null,
+    customStyle: {
+      backgroundColor: null,
+      color: null,
+      fontSize: null,
+      borderRadius: null,
+      borderWidth: null,
+      borderColor: null,
+      boxShadow: null
+    }
   })
   markDirty()
 }
@@ -221,6 +384,11 @@ function addOption() {
 function deleteOption(optionId) {
   props.node.options = props.node.options.filter(o => o.id !== optionId)
   markDirty()
+}
+
+// 更新选项（位置编辑器回调）
+function updateOptions(newOptions) {
+  props.node.options = newOptions
 }
 
 // 设置为入口节点
@@ -284,5 +452,26 @@ function markDirty() {
   color: #909399;
   font-size: 13px;
   padding: 16px;
+}
+
+.position-editor-wrapper {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--bg-secondary);
+  border-radius: 6px;
+}
+
+/* 预设选项预览样式 */
+.preset-option {
+  display: flex;
+  align-items: center;
+}
+
+.preset-preview {
+  width: 20px;
+  height: 12px;
+  border-radius: 4px;
+  margin-right: 8px;
+  display: inline-block;
 }
 </style>

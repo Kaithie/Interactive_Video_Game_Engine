@@ -45,13 +45,24 @@ ipcMain.handle('export:game', async (event, projectPath, outputPath) => {
     // 创建导出项目文件（去掉内部属性）
     const exportProjectData = { ...projectData }
     delete exportProjectData._filePath
+
+    // 复制并处理播放器模板
+    const templatePath = path.join(__dirname, '../templates/game-player.html')
+    let templateContent = await fs.readFile(templatePath, 'utf-8')
+
+    // 将游戏数据注入到 HTML 中
+    const gameDataScript = JSON.stringify(exportProjectData)
+    templateContent = templateContent.replace('__GAME_DATA_PLACEHOLDER__', gameDataScript)
+
+    // 写入 index.html
+    await fs.writeFile(path.join(exportDir, 'index.html'), templateContent, 'utf-8')
+
+    // 同时保留 game.json（备用）
     await fs.writeFile(
       path.join(exportDir, 'game.json'),
       JSON.stringify(exportProjectData, null, 2),
       'utf-8'
     )
-
-    // TODO: 打包播放器（后续实现）
 
     return {
       success: true,

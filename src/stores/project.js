@@ -12,6 +12,8 @@ export const useProjectStore = defineStore('project', () => {
   const nodes = computed(() => project.value?.nodes || [])
   const assets = computed(() => project.value?.assets || { videos: [], audios: [], images: [] })
   const entryNode = computed(() => project.value?.entry_node)
+  // 全局按钮主题
+  const buttonTheme = computed(() => project.value?.buttonTheme || { defaultPreset: 'default' })
 
   // 加载项目
   function loadProject(projectData) {
@@ -42,12 +44,26 @@ export const useProjectStore = defineStore('project', () => {
           type: node.type,
           position: node.position,
           video_id: node.video_id,
-          options: node.options,
+          options: node.options?.map(opt => ({
+            id: opt.id,
+            text: opt.text,
+            target_node: opt.target_node,
+            position: opt.position,
+            // 样式配置
+            styleMode: opt.styleMode,
+            stylePreset: opt.stylePreset,
+            customStyle: opt.customStyle
+          })),
           wait_loop: node.wait_loop
         }
         // 移除可能的 VueFlow 内部属性
         return cleanNode
       })
+    }
+
+    // 确保 buttonTheme 被保留
+    if (!cleanData.buttonTheme) {
+      cleanData.buttonTheme = { defaultPreset: 'default' }
     }
 
     return {
@@ -105,6 +121,13 @@ export const useProjectStore = defineStore('project', () => {
     isDirty.value = true
   }
 
+  // 设置全局按钮主题
+  function setButtonTheme(theme) {
+    if (!project.value) return
+    project.value.buttonTheme = theme
+    isDirty.value = true
+  }
+
   // 添加素材
   function addAsset(assetType, asset) {
     if (!project.value) return
@@ -150,6 +173,7 @@ export const useProjectStore = defineStore('project', () => {
     nodes,
     assets,
     entryNode,
+    buttonTheme,
     loadProject,
     setFilePath,
     getProjectData,
@@ -157,6 +181,7 @@ export const useProjectStore = defineStore('project', () => {
     updateNode,
     deleteNode,
     setEntryNode,
+    setButtonTheme,
     addAsset,
     deleteAsset,
     markDirty,

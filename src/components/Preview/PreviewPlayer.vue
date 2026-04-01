@@ -12,37 +12,43 @@
 
     <div class="preview-content">
       <!-- 视频播放区域 -->
-      <div class="video-container">
-        <video
-          ref="videoRef"
-          v-if="currentVideo && currentVideoPath"
-          :key="videoKey"
-          :src="currentVideoPath"
-          @ended="onVideoEnded"
-          @timeupdate="onTimeUpdate"
-          @canplay="onVideoCanPlay"
-          @error="onVideoError"
-          muted
-          playsinline
-        />
+      <div class="video-container" ref="videoContainerRef">
+        <div
+          class="video-wrapper"
+          ref="videoWrapperRef"
+          :style="videoWrapperStyle"
+        >
+          <video
+            ref="videoRef"
+            v-if="currentVideo && currentVideoPath"
+            :key="videoKey"
+            :src="currentVideoPath"
+            @loadedmetadata="onVideoMetadata"
+            @ended="onVideoEnded"
+            @timeupdate="onTimeUpdate"
+            @canplay="onVideoCanPlay"
+            @error="onVideoError"
+            muted
+            playsinline
+          />
 
-        <div class="no-video" v-else>
+          <!-- 选项区域 - 放在 video-wrapper 内部，跟随视频尺寸 -->
+          <div class="options-overlay" v-if="showOptions && currentOptions.length">
+            <div
+              class="option-button"
+              v-for="opt in currentOptions"
+              :key="opt.id"
+              :style="getButtonStyle(opt)"
+              @click="selectOption(opt)"
+            >
+              {{ opt.text }}
+            </div>
+          </div>
+        </div>
+
+        <div class="no-video" v-if="!currentVideo || !currentVideoPath">
           <el-icon><VideoCameraFilled /></el-icon>
           <p>选择开始节点后预览</p>
-        </div>
-      </div>
-
-      <!-- 选项区域 -->
-      <div class="options-container" v-if="showOptions && currentOptions.length">
-        <div class="options-overlay">
-          <div
-            class="option-button"
-            v-for="opt in currentOptions"
-            :key="opt.id"
-            @click="selectOption(opt)"
-          >
-            {{ opt.text }}
-          </div>
         </div>
       </div>
     </div>
@@ -56,16 +62,50 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { RefreshRight, VideoCameraFilled } from '@element-plus/icons-vue'
 import { useProjectStore } from '@/stores/project'
+import { computeButtonStyle } from '@/utils/buttonStyleUtils'
 
 const projectStore = useProjectStore()
 
 const videoRef = ref(null)
+const videoContainerRef = ref(null)
+const videoWrapperRef = ref(null)
 const currentNodeId = ref(null)
 const showOptions = ref(false)
 const isLooping = ref(false)
+
+// 视频原始尺寸
+const videoAspectRatio = ref(16 / 9) // 默认 16:9
+const containerSize = ref({ width: 0, height: 0 })
+
+// 计算 video-wrapper 的样式（模拟 object-fit: contain）
+const videoWrapperStyle = computed(() => {
+  if (containerSize.value.width === 0 || containerSize.value.height === 0) {
+    return { width: '100%', height: '100%' }
+  }
+
+  const containerAspect = containerSize.value.width / containerSize.value.height
+  const videoAspect = videoAspectRatio.value
+
+  // 计算实际显示尺寸
+  let width, height
+  if (containerAspect > videoAspect) {
+    // 容器更宽，视频高度填满，宽度按比例
+    height = containerSize.value.height
+    width = height * videoAspect
+  } else {
+    // 容器更高，视频宽度填满，高度按比例
+    width = containerSize.value.width
+    height = width / videoAspect
+  }
+
+  return {
+    width: width + 'px',
+    height: height + 'px'
+  }
+})
 
 // 当前节点
 const currentNode = computed(() => {
@@ -143,6 +183,30 @@ function onVideoCanPlay() {
         console.warn('[Preview] Play failed:', err.name, err.message)
         hasStartedPlaying.value = false
       })
+    }
+  }
+}
+
+// 视频元数据加载完成，获取原始宽高比
+function onVideoMetadata() {
+  if (videoRef.value) {
+    const vw = videoRef.value.videoWidth
+    const vh = videoRef.value.videoHeight
+    if (vw && vh) {
+      videoAspectRatio.value = vw / vh
+      console.log('[Preview] Video aspect ratio:', vw, vh, videoAspectRatio.value)
+    }
+  }
+}
+
+// ResizeObserver 监听容器尺寸变化
+let resizeObserver = null
+
+function updateContainerSize() {
+  if (videoContainerRef.value) {
+    containerSize.value = {
+      width: videoContainerRef.value.clientWidth,
+      height: videoContainerRef.value.clientHeight
     }
   }
 }
@@ -283,6 +347,26 @@ function selectOption(option) {
   }
 }
 
+// 获取按钮样式（使用配置的位置和样式）
+function getButtonStyle(opt) {
+  const x = opt.position?.x || 50
+  const y = opt.position?.y || 80
+
+  // 计算按钮样式（继承全局主题或使用预设/自定义）
+  const computedStyle = computeButtonStyle(projectStore.buttonTheme, opt)
+
+  return {
+    left: x + '%',
+    top: y + '%',
+    transform: 'translate(-50%, -50%)',
+    cursor: 'pointer',
+    minWidth: '80px',
+    textAlign: 'center',
+    transition: 'all 0.2s',
+    ...computedStyle
+  }
+}
+
 // 重置预览
 function restart() {
   currentNodeId.value = null
@@ -302,6 +386,23 @@ onMounted(() => {
   if (projectStore.nodes.length > 0) {
     startPreview()
   }
+
+  // 设置 ResizeObserver（确保 DOM 已准备好）
+  nextTick(() => {
+    if (videoContainerRef.value) {
+      resizeObserver = new ResizeObserver(() => {
+        updateContainerSize()
+      })
+      resizeObserver.observe(videoContainerRef.value)
+      updateContainerSize()
+    }
+  })
+})
+
+onUnmounted(() => {
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+  }
 })
 </script>
 
@@ -309,18 +410,22 @@ onMounted(() => {
 .preview-player {
   width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-color);
+  position: relative;
+  background: #000;
 }
 
 .preview-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 16px;
-  border-bottom: 1px solid var(--border-color);
+  background: rgba(30, 30, 46, 0.8);
+  z-index: 10;
 }
 
 .preview-header h3 {
@@ -329,7 +434,8 @@ onMounted(() => {
 }
 
 .preview-content {
-  flex: 1;
+  width: 100%;
+  height: 100%;
   position: relative;
   overflow: hidden;
 }
@@ -342,9 +448,24 @@ onMounted(() => {
   justify-content: center;
 }
 
-.video-container video {
-  max-width: 100%;
-  max-height: 100%;
+.video-wrapper {
+  position: relative;
+  background: #000;
+}
+
+.video-wrapper video {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+
+.options-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .no-video {
@@ -358,35 +479,31 @@ onMounted(() => {
 
 .options-container {
   position: absolute;
-  bottom: 0;
+  top: 0;
   left: 0;
-  right: 0;
-}
-
-.options-overlay {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 20px;
-  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
 }
 
 .option-button {
-  padding: 12px 24px;
-  background: rgba(64, 158, 255, 0.8);
-  color: #fff;
-  border-radius: 8px;
+  position: absolute;
+  pointer-events: auto;
   cursor: pointer;
-  transition: all 0.2s;
-  font-size: 14px;
+  /* 基础布局样式，具体颜色/背景等由内联样式控制 */
 }
 
 .option-button:hover {
-  background: rgba(64, 158, 255, 1);
-  transform: scale(1.05);
+  transform: translate(-50%, -50%) scale(1.05);
+  filter: brightness(1.1);
 }
 
 .preview-status {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
   height: 32px;
   display: flex;
   align-items: center;
@@ -394,6 +511,7 @@ onMounted(() => {
   padding: 0 16px;
   font-size: 12px;
   color: #909399;
-  background: var(--bg-secondary);
+  background: rgba(30, 30, 46, 0.8);
+  z-index: 10;
 }
 </style>
