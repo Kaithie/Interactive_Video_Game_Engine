@@ -101,6 +101,9 @@ export const STYLE_MODE_OPTIONS = [
  * 可自定义的样式属性列表
  */
 export const CUSTOM_STYLE_PROPERTIES = [
+  { key: 'bgOpacity', label: '背景透明度', type: 'number', placeholder: '0-1，如: 0.85' },
+  { key: 'textOpacity', label: '文字透明度', type: 'number', placeholder: '0-1，如: 1' },
+  { key: 'backgroundImage', label: '背景图片', type: 'image' },
   { key: 'backgroundColor', label: '背景色', type: 'color' },
   { key: 'color', label: '文字颜色', type: 'color' },
   { key: 'fontSize', label: '字体大小', type: 'text', placeholder: '如: 14px' },

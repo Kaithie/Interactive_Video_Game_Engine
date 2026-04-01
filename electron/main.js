@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Menu, protocol, net } = require('electron')
+const { app, BrowserWindow, dialog, Menu, protocol, net, ipcMain } = require('electron')
 const path = require('path')
 const fs = require('fs')
 
@@ -255,3 +255,40 @@ app.on('window-all-closed', () => {
 require('./services/projectService')
 require('./services/ffmpegService')
 require('./services/exportService')
+
+// 图片选择 IPC handler
+ipcMain.handle('image:select', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile'],
+    filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }]
+  })
+
+  if (!result.canceled && result.filePaths.length > 0) {
+    return { success: true, path: result.filePaths[0] }
+  }
+  return { success: false }
+})
+
+ipcMain.handle('image:read-base64', async (event, filePath) => {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return { success: false, error: 'File not found' }
+    }
+
+    const buffer = fs.readFileSync(filePath)
+    const ext = path.extname(filePath).toLowerCase()
+    const mimeTypes = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif',
+      '.webp': 'image/webp'
+    }
+    const mimeType = mimeTypes[ext] || 'image/png'
+    const base64 = `data:${mimeType};base64,${buffer.toString('base64')}`
+
+    return { success: true, base64 }
+  } catch (err) {
+    return { success: false, error: err.message }
+  }
+})

@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteAsset: (assetId, projectPath) => ipcRenderer.invoke('asset:delete', assetId, projectPath),
   getAssetPath: (assetId, projectPath) => ipcRenderer.invoke('asset:get-path', assetId, projectPath),
 
+  // 图片选择和读取（用于按钮背景）
+  selectImageFile: () => ipcRenderer.invoke('image:select'),
+  readImageAsBase64: (filePath) => ipcRenderer.invoke('image:read-base64', filePath),
+
   // FFmpeg 视频处理
   getVideoMetadata: (filePath) => ipcRenderer.invoke('ffmpeg:get-metadata', filePath),
   extractVideoSegment: (sourcePath, outputPath, startTime, endTime) => ipcRenderer.invoke('ffmpeg:extract-segment', sourcePath, outputPath, startTime, endTime),

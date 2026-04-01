@@ -161,9 +161,9 @@
             <!-- 样式配置 -->
             <el-form-item label="样式">
               <el-radio-group
-                v-model="opt.styleMode"
+                :model-value="opt.styleMode"
                 size="small"
-                @change="markDirty"
+                @update:model-value="(val) => onStyleModeChange(opt, val)"
               >
                 <el-radio-button value="inherit">继承</el-radio-button>
                 <el-radio-button value="preset">预设</el-radio-button>
@@ -193,7 +193,57 @@
             </el-form-item>
 
             <!-- 自定义样式编辑（当 styleMode = custom 时） -->
-            <template v-if="opt.styleMode === 'custom'">
+            <div class="custom-style-section" v-if="opt.styleMode === 'custom'">
+              <el-form-item label="背景透明">
+                <el-slider
+                  v-model="opt.customStyle.bgOpacity"
+                  :min="0"
+                  :max="1"
+                  :step="0.05"
+                  show-input
+                  :show-input-controls="false"
+                  input-size="small"
+                  style="width: 100%"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="文字透明">
+                <el-slider
+                  v-model="opt.customStyle.textOpacity"
+                  :min="0"
+                  :max="1"
+                  :step="0.05"
+                  show-input
+                  :show-input-controls="false"
+                  input-size="small"
+                  style="width: 100%"
+                  @change="markDirty"
+                />
+              </el-form-item>
+              <el-form-item label="背景图片">
+                <div class="bg-image-upload">
+                  <el-button
+                    size="small"
+                    @click="uploadButtonBgImage(opt)"
+                  >
+                    <el-icon><Upload /></el-icon>
+                    上传图片
+                  </el-button>
+                  <el-button
+                    v-if="opt.customStyle.backgroundImage"
+                    size="small"
+                    type="danger"
+                    @click="clearButtonBgImage(opt)"
+                  >
+                    清除
+                  </el-button>
+                  <div
+                    v-if="opt.customStyle.backgroundImage"
+                    class="bg-image-preview"
+                    :style="{ backgroundImage: opt.customStyle.backgroundImage }"
+                  />
+                </div>
+              </el-form-item>
               <el-form-item label="背景色">
                 <el-color-picker
                   v-model="opt.customStyle.backgroundColor"
@@ -244,7 +294,7 @@
                   @change="markDirty"
                 />
               </el-form-item>
-            </template>
+            </div>
           </el-form>
         </div>
 
@@ -279,7 +329,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { Plus, Delete, VideoPlay } from '@element-plus/icons-vue'
+import { Plus, Delete, VideoPlay, Upload } from '@element-plus/icons-vue'
 import { useProjectStore } from '@/stores/project'
 import { PRESET_OPTIONS, BUTTON_PRESETS } from '@/constants/buttonPresets'
 import OptionPositionEditor from './OptionPositionEditor.vue'
@@ -368,6 +418,9 @@ function addOption() {
     styleMode: 'inherit',
     stylePreset: null,
     customStyle: {
+      bgOpacity: null,
+      textOpacity: null,
+      backgroundImage: null,
       backgroundColor: null,
       color: null,
       fontSize: null,
@@ -386,6 +439,28 @@ function deleteOption(optionId) {
   markDirty()
 }
 
+// 样式模式切换处理
+function onStyleModeChange(opt, mode) {
+  // 先初始化 customStyle（如果切换到 custom）
+  if (mode === 'custom' && !opt.customStyle) {
+    opt.customStyle = {
+      bgOpacity: 1,
+      textOpacity: 1,
+      backgroundImage: null,
+      backgroundColor: '#409eff',
+      color: '#ffffff',
+      fontSize: '14px',
+      borderRadius: '8px',
+      borderWidth: null,
+      borderColor: null,
+      boxShadow: null
+    }
+  }
+  // 然后设置 styleMode
+  opt.styleMode = mode
+  markDirty()
+}
+
 // 更新选项（位置编辑器回调）
 function updateOptions(newOptions) {
   props.node.options = newOptions
@@ -399,6 +474,29 @@ function setAsEntryNode() {
 // 标记为已修改
 function markDirty() {
   projectStore.markDirty()
+}
+
+// 上传按钮背景图片
+async function uploadButtonBgImage(opt) {
+  try {
+    const result = await window.electronAPI?.selectImageFile()
+    if (result?.success && result.path) {
+      // 将图片转为 base64 或使用 local:// 协议
+      const imageData = await window.electronAPI?.readImageAsBase64(result.path)
+      if (imageData?.success && imageData.base64) {
+        opt.customStyle.backgroundImage = `url(${imageData.base64})`
+        markDirty()
+      }
+    }
+  } catch (err) {
+    console.error('上传按钮背景图片失败:', err)
+  }
+}
+
+// 清除按钮背景图片
+function clearButtonBgImage(opt) {
+  opt.customStyle.backgroundImage = null
+  markDirty()
 }
 </script>
 
@@ -473,5 +571,33 @@ function markDirty() {
   border-radius: 4px;
   margin-right: 8px;
   display: inline-block;
+}
+
+/* 自定义样式区块 */
+.custom-style-section {
+  border-left: 2px solid var(--el-color-primary);
+  padding-left: 8px;
+  margin-left: 4px;
+}
+
+/* 背景图片上传 */
+.bg-image-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bg-image-upload > div:first-child {
+  display: flex;
+  gap: 8px;
+}
+
+.bg-image-preview {
+  width: 100px;
+  height: 60px;
+  border-radius: 4px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid #ddd;
 }
 </style>
